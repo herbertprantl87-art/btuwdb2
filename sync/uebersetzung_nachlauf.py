@@ -9,9 +9,10 @@ Aufruf:
     python uebersetzung_nachlauf.py            Testlauf, schreibt nichts
     python uebersetzung_nachlauf.py --write    schreibt nach Supabase
 
-Was der Nachlauf NICHT sieht: Produkttexte, die fest in der index.html stehen.
-Werden die geaendert, muss die Textliste i18n_source neu gebaut werden.
-Das passiert beim naechsten Push der index.html.
+Zusaetzlich: Die Seite meldet jeden Text, der in einer anderen Sprache deutsch
+stehen bleibt, nach app_config "i18n_fehlt" (auch fest eingebaute Texte der
+index.html). Der Nachlauf prueft pro Text die Sprache, nimmt nur deutsche Texte
+in die Textliste auf und merkt sich alle anderen in "i18n_ignoriert".
 """
 
 import json, re, sys, time, threading, queue, urllib.request, urllib.error, urllib.parse, datetime
@@ -161,6 +162,54 @@ def rufe_dienst(text, ziel, versuch=1):
             return rufe_dienst(text, ziel, versuch + 1)
         raise
 
+def erkenne_sprache(text, versuch=1):
+    """Fragt den Dienst, in welcher Sprache ein Text ist. Gibt z. B. "de" oder "en" zurueck."""
+    q = urllib.parse.urlencode({"client": "gtx", "sl": "auto", "tl": "de", "dt": "t", "q": text[:400]})
+    r = urllib.request.Request("https://translate.googleapis.com/translate_a/single?" + q,
+        headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126"})
+    try:
+        d = json.load(urllib.request.urlopen(r, timeout=30))
+        return d[2] if len(d) > 2 and isinstance(d[2], str) else ""
+    except urllib.error.HTTPError as e:
+        if e.code in (429, 503) and versuch <= 5:
+            print("  Dienst gedrosselt, warte %d Sekunden" % (30 * versuch))
+            time.sleep(30 * versuch)
+            return erkenne_sprache(text, versuch + 1)
+        raise
+    except Exception:
+        if versuch < 4:
+            time.sleep(3 * versuch)
+            return erkenne_sprache(text, versuch + 1)
+        raise
+
+def gemeldete_texte(bekannt):
+    """Von der Seite gemeldete, nicht uebersetzte Texte pruefen.
+    Gibt ({schluessel: text} der deutschen Texte, erledigte Meldungen, neue Ignorier-Liste) zurueck."""
+    gemeldet = hole("i18n_fehlt") or {}
+    if not isinstance(gemeldet, dict): gemeldet = {}
+    ignoriert = hole("i18n_ignoriert") or []
+    if not isinstance(ignoriert, list): ignoriert = []
+    ign = set(ignoriert)
+    deutsch, erledigt = {}, []
+    for text in list(gemeldet.keys()):
+        t = text.strip()
+        k = schluessel_fuer(t)
+        if len(t) < 2 or k in bekannt or k in ign:
+            erledigt.append(text); continue
+        try:
+            sprache = erkenne_sprache(t)
+        except Exception as e:
+            print("  Spracherkennung fehlgeschlagen (%s), Text bleibt gemeldet" % e)
+            continue
+        if sprache == "de":
+            deutsch[k] = t
+        else:
+            ign.add(k)
+        erledigt.append(text)
+    print("  gemeldete Texte: %d, davon deutsch: %d, andere Sprache: %d"
+          % (len(gemeldet), len(deutsch), len(ign) - len(set(ignoriert))))
+    return deutsch, erledigt, sorted(ign)
+
 def bloecke(eintraege, max_zeichen=1200, max_zeilen=10):
     raus, akt, z = [], [], 0
     for e in eintraege:
@@ -272,6 +321,8 @@ def main():
     print("  Textliste: %d Eintraege" % len(bekannt))
 
     aktuell = sammle_texte()
+    gemeldet, erledigt, ignoriert = gemeldete_texte(bekannt)
+    aktuell.update(gemeldet)
     neu = {k: t for k, t in aktuell.items() if k not in bekannt}
     print("  neue Texte: %d" % len(neu))
 
@@ -304,6 +355,15 @@ def main():
         gesamt_fehler += len(fehler)
         print("  %s: %d uebersetzt, %d Fehler, jetzt %d Texte"
               % (ziel, len(ergebnis), len(fehler), len(karte)))
+
+    # Meldungen erst nach erfolgreicher Uebersetzung abhaken
+    if SCHREIBEN and not gesamt_fehler:
+        schreibe("i18n_ignoriert", ignoriert)
+        offen_meldungen = hole("i18n_fehlt") or {}
+        if isinstance(offen_meldungen, dict):
+            for t in erledigt: offen_meldungen.pop(t, None)
+            schreibe("i18n_fehlt", offen_meldungen)
+        print("  %d Meldungen abgehakt" % len(erledigt))
 
     print("fertig%s" % (", %d Fehler" % gesamt_fehler if gesamt_fehler else ""))
     return 2 if gesamt_fehler else 0

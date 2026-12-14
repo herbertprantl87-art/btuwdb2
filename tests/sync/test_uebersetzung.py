@@ -41,3 +41,26 @@ class Uebersetzungsschluessel(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GemeldeteTexte(unittest.TestCase):
+    """Von der Seite gemeldete Texte: nur deutsche kommen in die Textliste."""
+    def test_deutsch_rein_englisch_ignoriert_fehler_bleibt(self):
+        nl = laden.skript("uebersetzung_nachlauf")
+        daten = {"i18n_fehlt": {"Hochpreisig": {}, "Knowledge Base": {}, "Kaputt": {}, "Schon da": {}},
+                 "i18n_ignoriert": []}
+        sprachen = {"Hochpreisig": "de", "Knowledge Base": "en"}
+        def erkenne(t, versuch=1):
+            if t not in sprachen: raise RuntimeError("Dienst weg")
+            return sprachen[t]
+        alt_hole, alt_erk = nl.hole, nl.erkenne_sprache
+        nl.hole = lambda k: daten.get(k)
+        nl.erkenne_sprache = erkenne
+        try:
+            deutsch, erledigt, ign = nl.gemeldete_texte({nl.schluessel_fuer("Schon da"): "Schon da"})
+        finally:
+            nl.hole, nl.erkenne_sprache = alt_hole, alt_erk
+        self.assertEqual(list(deutsch.values()), ["Hochpreisig"])
+        self.assertEqual(set(erledigt), {"Hochpreisig", "Knowledge Base", "Schon da"})
+        self.assertNotIn("Kaputt", erledigt)
+        self.assertEqual(ign, [nl.schluessel_fuer("Knowledge Base")])

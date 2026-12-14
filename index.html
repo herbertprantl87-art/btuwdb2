@@ -88,7 +88,7 @@ c.addEventListener("click",function(){hideSidebar();});
 c.addEventListener("touchstart",function(e){e.stopPropagation();e.preventDefault();hideSidebar();},{passive:false});setTimeout(function(){collectGoals(function(){if(s.classList.contains("on"))rebuild();});},1500);i.addEventListener("click",function(){rebuild();if(s.classList.contains("on")){hideSidebar();}else{showSidebar();}});i.addEventListener("touchstart",function(e){e.preventDefault();rebuild();if(s.classList.contains("on")){hideSidebar();}else{showSidebar();}},{passive:false});document.addEventListener("mousedown",function(e){if(s.classList.contains("on")&&!s.contains(e.target)&&!i.contains(e.target)){hideSidebar();}});document.addEventListener("touchstart",function(e){if(s.classList.contains("on")&&!s.contains(e.target)&&!i.contains(e.target)){hideSidebar();}});}();</script>
 <script>
 (function(){
-  window.__BTU_BUILD = "e27167a6";
+  window.__BTU_BUILD = "bb6dc9c6";
   var _iv=null,_s=false;
   function showToast(){if(_s)return;_s=true;localStorage.setItem("btu_toast_ts",Date.now());
     var t=document.createElement("div");
@@ -11665,6 +11665,45 @@ function i18nHash(s) {
   return h1.toString(36) + "-" + h2.toString(36);
 }
 
+// ── Fehlende Übersetzungen melden ─────────────────────────────────────
+// Texte, die in einer anderen Sprache deutsch stehen bleiben, sammeln und
+// alle 60 Sekunden nach app_config "i18n_fehlt" schreiben. Der tägliche
+// Nachlauf (uebersetzung_nachlauf.py) prüft die Sprache und übersetzt sie.
+var I18N_NEU = {};
+var I18N_WERTE = {};
+var I18N_NAMEN = null;
+function i18nMeldeFehlend(roh, lang) {
+  if (roh.length < 2 || roh.length > 1500 || !/[A-Za-zÄÖÜäöüß]{3,}/.test(roh)) return;
+  var werte = I18N_WERTE[lang];
+  if (!werte && I18N[lang]) {
+    werte = I18N_WERTE[lang] = {};
+    Object.keys(I18N[lang]).forEach(function (k) { werte[I18N[lang][k]] = 1; });
+  }
+  if (werte && werte[roh]) return; // schon übersetzter Text
+  if (!I18N_NAMEN && typeof PRODUCTS !== "undefined") {
+    I18N_NAMEN = {};
+    PRODUCTS.forEach(function (p) { if (p && p.name) I18N_NAMEN[String(p.name).trim()] = 1; });
+  }
+  if (I18N_NAMEN && I18N_NAMEN[roh]) return; // Produktnamen bleiben deutsch
+  if (Object.keys(I18N_NEU).length >= 1000) return;
+  I18N_NEU[roh] = lang;
+}
+setInterval(function () {
+  var neu = I18N_NEU;
+  if (!Object.keys(neu).length || typeof SB === "undefined") return;
+  I18N_NEU = {};
+  SB.getConfig("i18n_fehlt").then(function (alt) {
+    var ziel = (alt && typeof alt === "object" && !Array.isArray(alt)) ? alt : {};
+    var heute = new Date().toISOString().slice(0, 10);
+    var dazu = 0;
+    Object.keys(neu).forEach(function (t) {
+      if (Object.keys(ziel).length >= 3000) return;
+      if (!ziel[t]) { ziel[t] = { lang: neu[t], tag: heute }; dazu++; }
+    });
+    if (dazu) return SB.setConfig("i18n_fehlt", ziel);
+  }).catch(function () {});
+}, 60000);
+
 function translateFieldSync(text, lang) {
   if (!text || typeof text !== "string" || !lang || lang === "de") return text;
   var map = I18N[lang];
@@ -11676,6 +11715,7 @@ function translateFieldSync(text, lang) {
   var out;
   if (!tx) {
     window.__btuI18nMiss[roh] = (window.__btuI18nMiss[roh] || 0) + 1;
+    i18nMeldeFehlend(roh, lang);
     out = text;
   } else if (roh === text) {
     out = tx;
@@ -15035,7 +15075,7 @@ function ProductCard({
       }
     }, "\u2192 ", t.study, " (DOI)"));
   }))) : /*#__PURE__*/CE("div", null, /*#__PURE__*/CE(BSection, {
-    label: `${t.perPortion} (${p.portionSize})`,
+    label: `${t.perPortion} (${translateFieldSync(p.portionSize, lang)})`,
     color: accent
   }, /*#__PURE__*/CE("div", {
     className: "btu-nutrient-grid"
