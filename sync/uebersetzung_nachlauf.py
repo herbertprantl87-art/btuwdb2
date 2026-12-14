@@ -12,7 +12,7 @@ Aufruf:
 Zusaetzlich: Die Seite meldet jeden Text, der in einer anderen Sprache deutsch
 stehen bleibt, nach app_config "i18n_fehlt" (auch fest eingebaute Texte der
 index.html). Der Nachlauf prueft pro Text die Sprache, nimmt nur deutsche Texte
-in die Textliste auf und merkt sich alle anderen in "i18n_ignoriert".
+(Probeuebersetzung aendert den Text) in die Textliste auf und merkt sich alle anderen in "i18n_ignoriert".
 """
 
 import json, re, sys, time, threading, queue, urllib.request, urllib.error, urllib.parse, datetime
@@ -162,25 +162,19 @@ def rufe_dienst(text, ziel, versuch=1):
             return rufe_dienst(text, ziel, versuch + 1)
         raise
 
-def erkenne_sprache(text, versuch=1):
-    """Fragt den Dienst, in welcher Sprache ein Text ist. Gibt z. B. "de" oder "en" zurueck."""
-    q = urllib.parse.urlencode({"client": "gtx", "sl": "auto", "tl": "de", "dt": "t", "q": text[:400]})
-    r = urllib.request.Request("https://translate.googleapis.com/translate_a/single?" + q,
-        headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126"})
-    try:
-        d = json.load(urllib.request.urlopen(r, timeout=30))
-        return d[2] if len(d) > 2 and isinstance(d[2], str) else ""
-    except urllib.error.HTTPError as e:
-        if e.code in (429, 503) and versuch <= 5:
-            print("  Dienst gedrosselt, warte %d Sekunden" % (30 * versuch))
-            time.sleep(30 * versuch)
-            return erkenne_sprache(text, versuch + 1)
-        raise
-    except Exception:
-        if versuch < 4:
-            time.sleep(3 * versuch)
-            return erkenne_sprache(text, versuch + 1)
-        raise
+# Texte, die nie uebersetzt werden (Namen der Sprachen im Sprachmenue)
+NIE_UEBERSETZEN = {"Deutsch", "English", "Magyar", "\u0420\u0443\u0441\u0441\u043a\u0438\u0439",
+                   "T\u00fcrk\u00e7e", "\u0627\u0644\u0639\u0631\u0628\u064a\u0629"}
+
+def _kern(text):
+    return re.sub(r"[^a-z0-9\u00e4\u00f6\u00fc\u00df]", "", text.lower())
+
+def ist_deutsch(text):
+    """Probeuebersetzung Deutsch -> Englisch. Aendert sich der Text, ist er deutsch.
+    Englische Texte, Zahlen, Einheiten und Namen kommen unveraendert zurueck.
+    (Googles Spracherkennung ist bei kurzen Texten wie "Stimfrei" unzuverlaessig.)"""
+    if text in NIE_UEBERSETZEN: return False
+    return _kern(rufe_dienst(text[:400], "en")) != _kern(text[:400])
 
 def gemeldete_texte(bekannt):
     """Von der Seite gemeldete, nicht uebersetzte Texte pruefen.
@@ -197,11 +191,11 @@ def gemeldete_texte(bekannt):
         if len(t) < 2 or k in bekannt or k in ign:
             erledigt.append(text); continue
         try:
-            sprache = erkenne_sprache(t)
+            deutsch_ja = ist_deutsch(t)
         except Exception as e:
-            print("  Spracherkennung fehlgeschlagen (%s), Text bleibt gemeldet" % e)
+            print("  Pruefung fehlgeschlagen (%s), Text bleibt gemeldet" % e)
             continue
-        if sprache == "de":
+        if deutsch_ja:
             deutsch[k] = t
         else:
             ign.add(k)

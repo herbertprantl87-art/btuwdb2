@@ -49,18 +49,22 @@ class GemeldeteTexte(unittest.TestCase):
         nl = laden.skript("uebersetzung_nachlauf")
         daten = {"i18n_fehlt": {"Hochpreisig": {}, "Knowledge Base": {}, "Kaputt": {}, "Schon da": {}},
                  "i18n_ignoriert": []}
-        sprachen = {"Hochpreisig": "de", "Knowledge Base": "en"}
-        def erkenne(t, versuch=1):
-            if t not in sprachen: raise RuntimeError("Dienst weg")
-            return sprachen[t]
-        alt_hole, alt_erk = nl.hole, nl.erkenne_sprache
+        englisch = {"Hochpreisig": "High price", "Knowledge Base": "Knowledge base"}
+        def dienst(t, ziel, versuch=1):
+            if t not in englisch: raise RuntimeError("Dienst weg")
+            return englisch[t]
+        alt_hole, alt_dienst = nl.hole, nl.rufe_dienst
         nl.hole = lambda k: daten.get(k)
-        nl.erkenne_sprache = erkenne
+        nl.rufe_dienst = dienst
         try:
             deutsch, erledigt, ign = nl.gemeldete_texte({nl.schluessel_fuer("Schon da"): "Schon da"})
         finally:
-            nl.hole, nl.erkenne_sprache = alt_hole, alt_erk
+            nl.hole, nl.rufe_dienst = alt_hole, alt_dienst
         self.assertEqual(list(deutsch.values()), ["Hochpreisig"])
         self.assertEqual(set(erledigt), {"Hochpreisig", "Knowledge Base", "Schon da"})
         self.assertNotIn("Kaputt", erledigt)
         self.assertEqual(ign, [nl.schluessel_fuer("Knowledge Base")])
+
+    def test_sprachnamen_nie(self):
+        nl = laden.skript("uebersetzung_nachlauf")
+        self.assertFalse(nl.ist_deutsch("Deutsch"))
