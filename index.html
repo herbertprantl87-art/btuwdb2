@@ -88,7 +88,7 @@ c.addEventListener("click",function(){hideSidebar();});
 c.addEventListener("touchstart",function(e){e.stopPropagation();e.preventDefault();hideSidebar();},{passive:false});setTimeout(function(){collectGoals(function(){if(s.classList.contains("on"))rebuild();});},1500);i.addEventListener("click",function(){rebuild();if(s.classList.contains("on")){hideSidebar();}else{showSidebar();}});i.addEventListener("touchstart",function(e){e.preventDefault();rebuild();if(s.classList.contains("on")){hideSidebar();}else{showSidebar();}},{passive:false});document.addEventListener("mousedown",function(e){if(s.classList.contains("on")&&!s.contains(e.target)&&!i.contains(e.target)){hideSidebar();}});document.addEventListener("touchstart",function(e){if(s.classList.contains("on")&&!s.contains(e.target)&&!i.contains(e.target)){hideSidebar();}});}();</script>
 <script>
 (function(){
-  window.__BTU_BUILD = "7c83a2f0";
+  window.__BTU_BUILD = "e27167a6";
   var _iv=null,_s=false;
   function showToast(){if(_s)return;_s=true;localStorage.setItem("btu_toast_ts",Date.now());
     var t=document.createElement("div");
@@ -13968,6 +13968,28 @@ const FONT = "'Barlow',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif";
       onSelectId: id => setSelectedId(selectedId === id ? null : id)
     });
   })(), (() => {
+    // Hinweis-Karten der aktiven eigenen Kategorie (Aktion ohne Produktliste, z. B. ganze Produktlinie)
+    if (!activeCategory || activeCategory.indexOf("cc:") !== 0) return null;
+    const cc = (window.CUSTOM_CATS || []).find(c => "cc:" + c.id === activeCategory);
+    const hinweise = cc && Array.isArray(cc.hinweise) ? cc.hinweise.filter(h => h && h.text) : [];
+    if (!hinweise.length) return null;
+    return hinweise.map((h, hi) => /*#__PURE__*/CE("div", {
+      key: "hinweis-" + (h.id || hi),
+      style: { background: "#fff", border: "1.5px solid #f0c0c8", borderLeft: "5px solid #c8102e",
+               borderRadius: 12, padding: "12px 14px", marginBottom: 12, boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
+               display: "flex", alignItems: "center", gap: 10 }
+    },
+      /*#__PURE__*/CE("div", { style: { flex: 1, minWidth: 0 } },
+        /*#__PURE__*/CE("div", {
+          style: { fontFamily: FONT_COND, fontSize: 10, fontWeight: 800, letterSpacing: 1.2,
+                   textTransform: "uppercase", color: "#c8102e", marginBottom: 4 }
+        }, "\uD83C\uDFF7\uFE0F Aktion"),
+        /*#__PURE__*/CE("div", { style: { fontSize: 14, fontWeight: 700, color: "#1a1a1a" } }, h.text)),
+      (typeof h.pct === "number" && h.pct > 0) ? /*#__PURE__*/CE("span", {
+        style: { fontFamily: FONT_COND, fontSize: 13, fontWeight: 800, color: "#fff", background: "#c8102e",
+                 borderRadius: 10, padding: "3px 10px", letterSpacing: 0.5, flexShrink: 0 }
+      }, "-", h.pct, "%") : null));
+  })(), (() => {
     // Kombi-Angebote der aktiven eigenen Kategorie
     if (!activeCategory || activeCategory.indexOf("cc:") !== 0) return null;
     const cc = (window.CUSTOM_CATS || []).find(c => "cc:" + c.id === activeCategory);
@@ -16673,6 +16695,9 @@ function CustomCatModal(props) {
   var sVars = React.useState(cat ? Object.assign({}, cat.productVariants || {}) : {}); var variants = sVars[0]; var setVariants = sVars[1];
   var sSale = React.useState(cat ? (cat.saleCat === true) : false); var saleCat = sSale[0]; var setSaleCat = sSale[1];
   var sBundles = React.useState(cat && Array.isArray(cat.bundles) ? cat.bundles.slice() : []); var bundles = sBundles[0]; var setBundles = sBundles[1];
+  var sHinweise = React.useState(cat && Array.isArray(cat.hinweise) ? cat.hinweise.slice() : []); var hinweise = sHinweise[0]; var setHinweise = sHinweise[1];
+  var sHText = React.useState(""); var hText = sHText[0]; var setHText = sHText[1];
+  var sHPct = React.useState(""); var hPct = sHPct[0]; var setHPct = sHPct[1];
   var sBOpen = React.useState(false); var bOpen = sBOpen[0]; var setBOpen = sBOpen[1];
   var sBSel = React.useState([]); var bSel = sBSel[0]; var setBSel = sBSel[1];
   var sBText = React.useState(""); var bText = sBText[0]; var setBText = sBText[1];
@@ -16787,6 +16812,7 @@ function CustomCatModal(props) {
       productSizes: (function(){ var r = {}; ids.forEach(function(pid){ if (sizes[String(pid)]) r[String(pid)] = sizes[String(pid)]; }); return r; })(),
       productVariants: (function(){ var r = {}; ids.forEach(function(pid){ if (variants[String(pid)] !== undefined) r[String(pid)] = variants[String(pid)]; }); return r; })(),
       saleCat: saleCat === true,
+      hinweise: hinweise,
       bundles: bundles.filter(function(b){
         var drin = (b.produkte || []).filter(function(pid){ return ids.indexOf(pid) >= 0; }).length;
         return drin >= 2 || (drin === 1 && typeof b.menge === "number" && b.menge > 1);
@@ -16822,6 +16848,27 @@ function CustomCatModal(props) {
           CE("div", null,
             CE("div", { style:{ fontSize:13, fontWeight:700, color:"#1a1a1a" } }, "Angebotskategorie"),
             CE("div", { style:{ fontSize:11, color:"#999" } }, "Zeigt Aktionspreise statt Normalpreise"))),
+        CE("div", { style:{ fontSize:11, fontWeight:800, color:"#999", letterSpacing:0.8, marginBottom:6 } }, "HINWEISE"),
+        hinweise.map(function(h, hi) {
+          return CE("div", { key: h.id || hi,
+            style:{ display:"flex", alignItems:"center", gap:8, padding:"8px 10px", marginBottom:6, border:"1.5px solid #f0c0c8", borderLeft:"4px solid #c8102e", borderRadius:10, background:"#fff8f8" } },
+            CE("div", { style:{ flex:1, minWidth:0, fontSize:12, fontWeight:700, color:"#1a1a1a" } }, h.text,
+              (typeof h.pct === "number" && h.pct > 0) ? CE("span", { style:{ color:"#c8102e", marginLeft:6 } }, "-" + h.pct + "%") : null),
+            CE("button", { onClick:function(){ setHinweise(hinweise.filter(function(_, i){ return i !== hi; })); },
+              style:{ background:"none", border:"none", color:"#c8102e", fontSize:16, cursor:"pointer", lineHeight:1, padding:2 } }, "\u00d7"));
+        }),
+        CE("div", { style:{ display:"flex", gap:8, marginBottom:12 } },
+          CE("input", { value:hText, onChange:function(e){ setHText(e.target.value); }, placeholder:"Hinweis, z. B. Alle Vitamine aus organischen Quellen", maxLength:80,
+            style:{ flex:3, minWidth:0, boxSizing:"border-box", padding:"8px 10px", border:"1.5px solid #e0e0e0", borderRadius:9, fontSize:12, fontFamily:CFONT, outline:"none" } }),
+          CE("input", { value:hPct, onChange:function(e){ setHPct(e.target.value); }, placeholder:"%", inputMode:"numeric",
+            style:{ flex:1, minWidth:0, boxSizing:"border-box", padding:"8px 10px", border:"1.5px solid #e0e0e0", borderRadius:9, fontSize:12, fontFamily:CFONT, outline:"none" } }),
+          CE("button", { onClick:function(){
+              if (!hText.trim()) { setMsg("Bitte einen Hinweistext eingeben."); return; }
+              var pc = parseInt(String(hPct).replace(/[^0-9]/g, ""), 10);
+              setHinweise(hinweise.concat([{ id: (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()), text: hText.trim(), pct: isNaN(pc) ? null : pc }]));
+              setHText(""); setHPct(""); setMsg("");
+            },
+            style:{ padding:"0 12px", borderRadius:9, border:"none", background:"#c8102e", color:"#fff", fontSize:16, fontWeight:800, cursor:"pointer", fontFamily:CFONT } }, "+")),
         CE("div", { style:{ fontSize:11, fontWeight:800, color:"#999", letterSpacing:0.8, marginBottom:6 } }, "KOMBI-ANGEBOTE"),
         bundles.map(function(b, bi) {
           var namen = (b.produkte || []).map(function(pid){ var x = PRODUCTS.filter(function(y){ return y.id === pid; })[0]; return x ? x.name : "?"; });
